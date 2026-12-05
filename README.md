@@ -1,8 +1,8 @@
-# GameVault — Gerenciador de Biblioteca de Jogos
+# NextLevel — Gerenciador de Biblioteca de Jogos
 
-O GameVault é um projeto acadêmico desenvolvido em Java para a disciplina de Programação Orientada a Objetos (POO), com foco no gerenciamento de jogos e coleções pessoais.
+O NextLevel é um projeto acadêmico desenvolvido em Java para a disciplina de Programação Orientada a Objetos (POO), com foco no gerenciamento de jogos e coleções pessoais.
 
-A aplicação permite cadastrar jogos, acompanhar o progresso do usuário e consultar estatísticas, utilizando MySQL para persistência dos dados e a API RAWG para pesquisa e importação de jogos.
+A aplicação permite cadastrar jogos, acompanhar o progresso do usuário e consultar estatísticas, utilizando MySQL para persistência dos dados e serviços externos para pesquisa, comparação de preços e importação de jogos.
 
 ## 1. Funcionalidades
 
@@ -34,10 +34,12 @@ A aplicação permite cadastrar jogos, acompanhar o progresso do usuário e cons
 
 ### 1.4. Integração externa
 
-- Pesquisa de jogos pelo nome através da API RAWG.
-- Consulta de avaliações e datas de lançamento.
-- Importação de jogos para a biblioteca pessoal.
-- Preenchimento automático de título, gênero e plataforma.
+- Pesquisa de jogos pelo título através da CheapShark.
+- Consulta do menor preço retornado pela CheapShark em dólares (USD).
+- Conversão estimada para reais (BRL) com a cotação da Frankfurter.
+- Consulta do preço regional na Steam Brasil, quando disponível.
+- Importação do título para a biblioteca pessoal, com complementação dos dados pelo usuário.
+- Consultas sem necessidade de cadastro ou chave de API.
 
 ### 1.5. Estatísticas
 
@@ -48,6 +50,15 @@ A aplicação permite cadastrar jogos, acompanhar o progresso do usuário e cons
 - Quantidade de jogos por status.
 - Jogo mais jogado.
 - Jogo mais bem avaliado.
+
+### 1.6. Pesquisa e filtros
+
+- Pesquisa por título.
+- Filtro por gênero, plataforma, status e coleção.
+- Correspondência parcial e sem distinção entre maiúsculas e minúsculas para título, gênero e plataforma.
+- Contagem dos jogos encontrados.
+
+Os filtros utilizam `stream()` e `filter()` sobre os registros recuperados do MySQL, sem alterar os dados armazenados.
 
 ## 2. Tecnologias utilizadas
 
@@ -60,7 +71,10 @@ A aplicação permite cadastrar jogos, acompanhar o progresso do usuário e cons
 | MySQL Connector/J 9.3.0 | Driver de conexão |
 | Gson 2.13.1 | Processamento de dados JSON |
 | dotenv-java 3.2.0 | Gerenciamento de variáveis de ambiente |
-| RAWG API | Consulta de informações sobre jogos |
+| Java HttpClient | Requisições HTTP |
+| CheapShark | Pesquisa de jogos e preços em USD |
+| Frankfurter | Cotação USD/BRL |
+| Steam Store | Consulta complementar de preços regionais |
 | IntelliJ IDEA | Ambiente de desenvolvimento |
 | Git e GitHub | Controle de versão |
 
@@ -72,8 +86,7 @@ A aplicação permite cadastrar jogos, acompanhar o progresso do usuário e cons
 - MySQL Server.
 - Maven.
 - IntelliJ IDEA ou outra IDE compatível.
-- Chave de acesso à API RAWG.
-- Conexão com a internet para utilização da API.
+- Conexão com a internet para consultas aos serviços externos.
 
 ### 3.2. Obtenção do projeto
 
@@ -120,7 +133,6 @@ Configure as seguintes variáveis:
 DB_URL=jdbc:mysql://localhost:3306/gamevault
 DB_USER=root
 DB_PASSWORD=
-RAWG_API_KEY=
 ```
 
 | Variável | Descrição |
@@ -128,11 +140,10 @@ RAWG_API_KEY=
 | DB_URL | Endereço de conexão com o MySQL |
 | DB_USER | Usuário do banco de dados |
 | DB_PASSWORD | Senha do banco de dados |
-| RAWG_API_KEY | Chave de acesso à API RAWG |
 
-A chave da API pode ser obtida em:
+Preencha `DB_PASSWORD` com a senha do seu MySQL (deixe vazia somente se o usuário não possuir senha). Ajuste `DB_USER` e `DB_URL` conforme o ambiente local. Nenhuma chave de API é necessária.
 
-https://rawg.io/apidocs
+O nome do banco permanece `gamevault` para manter a compatibilidade com o script SQL e as configurações existentes.
 
 O arquivo `.env` contém informações sensíveis e não deve ser compartilhado ou enviado ao GitHub.
 
@@ -165,24 +176,40 @@ A interação com o usuário ocorre através de menus no terminal, utilizando a 
 O menu principal disponibiliza as seguintes opções:
 
 ```text
-====================================
-            GAMEVAULT
-====================================
+========================================
+              NEXTLEVEL
+     Sua jornada gamer comeca aqui
+========================================
 1 - Gerenciar colecoes
-2 - Gerenciar jogos
-3 - Buscar jogos na API
-4 - Estatisticas da biblioteca
+2 - Gerenciar minha biblioteca
+3 - Pesquisar jogos e comparar precos
+4 - Estatisticas de desempenho
 0 - Sair
-====================================
+========================================
 ```
 
 | Opção | Funcionalidade |
 |---|---|
 | 1 | Gerenciamento de coleções |
 | 2 | Gerenciamento de jogos |
-| 3 | Pesquisa e importação de jogos |
+| 3 | Pesquisa, comparação de preços e importação de jogos |
 | 4 | Visualização de estatísticas |
 | 0 | Encerramento da aplicação |
+
+### 4.1. Filtros da biblioteca
+
+No menu principal, selecione a opção 2 e, em seguida, a opção 5.
+
+```text
+1 - Pesquisar por titulo
+2 - Filtrar por genero
+3 - Filtrar por plataforma
+4 - Filtrar por status
+5 - Filtrar por colecao
+0 - Voltar
+```
+
+Por exemplo, uma pesquisa por `elden` pode localizar `Elden Ring`, caso esteja cadastrado. O sistema apresenta os registros correspondentes e a quantidade de resultados.
 
 ## 5. Modelagem do banco de dados
 
@@ -191,6 +218,8 @@ O sistema possui duas entidades principais: Colecao e Jogo.
 O relacionamento entre as entidades é de um para muitos (1:N), permitindo que uma coleção possua vários jogos, enquanto cada jogo pertence a uma coleção.
 
 ### 5.1. Modelo entidade-relacionamento
+
+O diagrama representa a estrutura lógica das entidades. Os tipos SQL e as restrições efetivas são definidos em `database.sql`.
 
 ```mermaid
 erDiagram
@@ -221,45 +250,79 @@ A associação entre as tabelas é realizada através de uma chave estrangeira.
 
 O sistema impede a exclusão de coleções que possuem jogos vinculados, preservando a consistência dos dados armazenados.
 
-## 6. Integração com a API RAWG
+## 6. Integração com serviços externos
 
-A RAWG é uma API externa que disponibiliza informações sobre jogos de diferentes gêneros e plataformas.
+A aplicação utiliza Java HttpClient para realizar requisições HTTP e Gson para interpretar respostas JSON. As consultas implementadas não exigem chaves de API.
 
-A aplicação realiza requisições HTTP e utiliza a biblioteca Gson para interpretar as respostas recebidas em formato JSON.
+### 6.1. CheapShark
 
-### 6.1. Endpoint utilizado
+Responsável pela pesquisa de jogos e consulta de preços em dólares.
 
 ```text
-GET https://api.rawg.io/api/games
+GET https://www.cheapshark.com/api/1.0/games?title={titulo}&limit=10
 ```
 
-### 6.2. Informações consultadas
+O sistema utiliza o título (`external`), o menor preço informado (`cheapest`) e, quando disponível, o identificador `steamAppID`.
 
-- Nome do jogo.
-- Gênero.
-- Plataforma.
-- Avaliação da RAWG.
-- Data de lançamento.
+Documentação: https://apidocs.cheapshark.com/
 
-### 6.3. Processo de importação
+### 6.2. Frankfurter
+
+Responsável pela consulta da taxa de câmbio entre dólar e real.
+
+```text
+GET https://api.frankfurter.dev/v2/rate/usd/brl
+```
+
+O preço estimado em reais é calculado multiplicando o preço em dólares pela taxa retornada. A conversão não representa necessariamente o preço praticado no Brasil e não inclui impostos ou tarifas de pagamento.
+
+Documentação: https://frankfurter.dev/
+
+### 6.3. Steam Store
+
+Consulta complementar do preço regional do jogo selecionado, utilizando seu identificador Steam.
+
+```text
+GET https://store.steampowered.com/api/appdetails?appids={id}&cc=br&l=brazilian
+```
+
+O serviço verifica a disponibilidade do preço em BRL e identifica jogos gratuitos quando essa informação é retornada. O endpoint é não oficial e pode apresentar indisponibilidade ou alterações. A ausência de preço regional não impede a importação do jogo.
+
+### 6.4. Comparação de preços
+
+Exemplo ilustrativo:
+
+| Informação | Valor |
+|---|---:|
+| Preço informado pela CheapShark | US$ 50,00 |
+| Cotação utilizada | R$ 5,60 por USD |
+| Conversão estimada | R$ 280,00 |
+| Preço na Steam Brasil | R$ 249,90 |
+
+Os preços e a cotação dependem das respostas dos serviços externos. O preço da Steam Brasil não representa necessariamente a menor oferta disponível no mercado brasileiro.
+
+### 6.5. Processo de importação
 
 ```mermaid
 flowchart TD
-    A[Pesquisar jogo] --> B[Consultar API RAWG]
-    B --> C[Exibir resultados]
-    C --> D[Selecionar jogo]
-    D --> E[Escolher colecao]
-    E --> F[Informar nota, horas e status]
-    F --> G[Salvar no MySQL]
+    A[Pesquisar jogo] --> B[Consultar CheapShark]
+    B --> C[Consultar cotacao Frankfurter]
+    C --> D[Exibir resultados e conversao estimada]
+    D --> E[Selecionar jogo]
+    E --> F[Consultar preco Steam Brasil quando disponivel]
+    F --> G{Importar jogo?}
+    G -->|Sim| H[Informar genero e plataforma]
+    H --> I[Escolher colecao]
+    I --> J[Informar nota, horas e status]
+    J --> K[Salvar no MySQL]
+    G -->|Nao| L[Voltar]
 ```
 
-Durante a importação, o título, o primeiro gênero e a primeira plataforma disponíveis são recuperados automaticamente.
+O título é recuperado da CheapShark. O gênero, a plataforma, a coleção, a nota pessoal, as horas jogadas e o status são informados pelo usuário.
 
-A avaliação pessoal, as horas jogadas e o status são informados pelo usuário.
+### 6.6. Tratamento de indisponibilidade
 
-A avaliação fornecida pela RAWG não substitui a avaliação pessoal registrada na biblioteca.
-
-Documentação oficial: https://rawg.io/apidocs
+As requisições possuem limites de tempo e tratamento de falhas. Caso a cotação ou o preço regional não esteja disponível, a aplicação pode continuar a consulta com as informações disponíveis da CheapShark. Se a pesquisa principal falhar, o sistema informa o erro. As operações locais de CRUD não dependem das APIs.
 
 ## 7. Estatísticas da biblioteca
 
@@ -298,7 +361,7 @@ Os valores apresentados são ilustrativos. As estatísticas são calculadas de a
 O projeto está organizado em pacotes com responsabilidades distintas, facilitando a compreensão e manutenção do código.
 
 ```text
-GameVault/
+NextLevel/
 ├── src/
 │   └── main/
 │       └── java/
@@ -312,7 +375,9 @@ GameVault/
 │               │   ├── Colecao.java
 │               │   └── Jogo.java
 │               ├── service/
-│               │   └── RawgService.java
+│               │   ├── CheapSharkService.java
+│               │   ├── CotacaoService.java
+│               │   └── SteamService.java
 │               ├── util/
 │               │   └── Entrada.java
 │               ├── view/
@@ -336,7 +401,7 @@ GameVault/
 | config | Configuração da conexão com o banco |
 | dao | Operações de persistência e CRUD |
 | model | Representação das entidades |
-| service | Comunicação com a API externa |
+| service | Comunicação com os serviços externos |
 | util | Leitura e validação de entradas |
 | view | Menus e interação com o usuário |
 
@@ -349,8 +414,13 @@ flowchart TD
     V --> D[DAO]
     D --> C[Conexao JDBC]
     C --> B[(MySQL)]
-    V --> S[RawgService]
-    S --> A[API RAWG]
+    V --> S[Servicos externos]
+    S --> A[CheapSharkService]
+    S --> F[CotacaoService]
+    S --> T[SteamService]
+    A --> AA[CheapShark]
+    F --> FF[Frankfurter]
+    T --> TT[Steam Store]
 ```
 
 ### 8.3. Padrão DAO
@@ -401,17 +471,17 @@ Durante o desenvolvimento foram aplicados os seguintes conceitos:
 | Integração com banco de dados | MySQL e JDBC |
 | Entrada de dados pelo usuário | Scanner |
 | Menu interativo | Interface via terminal |
-| Consumo de API externa | RAWG API |
+| Consumo de API externa | CheapShark, Frankfurter e Steam Store |
 | Processamento de JSON | Gson |
 | Validação de dados | Classe Entrada e menus |
-| Variáveis de ambiente | .env |
+| Variáveis de ambiente | .env e .env.example |
 | Gerenciamento de dependências | Maven |
 | Documentação | README.md |
 
 ## 12. Considerações finais
 
-O desenvolvimento do GameVault possibilitou a aplicação prática dos conhecimentos adquiridos na disciplina de Programação Orientada a Objetos, envolvendo desenvolvimento Java, banco de dados, integração com serviços externos e organização de código.
+O desenvolvimento do NextLevel possibilitou a aplicação prática dos conhecimentos adquiridos na disciplina de Programação Orientada a Objetos, envolvendo desenvolvimento Java, banco de dados, integração com serviços externos e organização de código.
 
 O projeto possui finalidade acadêmica e educacional.
 
-Os dados externos sobre jogos são fornecidos pela API RAWG.
+Os dados externos de jogos, preços e câmbio são fornecidos pelos serviços CheapShark, Steam Store e Frankfurter, sujeitos à disponibilidade de cada serviço.
